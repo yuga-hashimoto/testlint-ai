@@ -27,7 +27,7 @@ npx github:yuga-hashimoto/testlint-ai . --format json
 
 ```yaml
 - name: Lint AI-generated tests
-  uses: yuga-hashimoto/testlint-ai@main
+  uses: yuga-hashimoto/testlint-ai@v0.1.0
   with:
     path: "."
     strict: "true"
