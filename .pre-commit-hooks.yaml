@@ -1,0 +1,6 @@
+- id: testlint-ai
+  name: testlint-ai
+  description: Catch AI-generated test theater before commit
+  entry: npx --yes github:yuga-hashimoto/testlint-ai
+  language: system
+  files: '(\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|_test\.go|test_.*\.py|_test\.py)$'

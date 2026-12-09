@@ -1,0 +1,22 @@
+name: "testlint-ai"
+description: "Catch AI-generated test theater (empty assertions, tautologies, over-mocking, flaky sleeps) in CI"
+inputs:
+  path:
+    description: "Directory or file to scan"
+    required: false
+    default: "."
+  strict:
+    description: "Fail on warnings as well as errors"
+    required: false
+    default: "false"
+runs:
+  using: "composite"
+  steps:
+    - name: Run testlint-ai
+      shell: bash
+      run: |
+        FLAGS="--format github"
+        if [ "${{ inputs.strict }}" = "true" ]; then
+          FLAGS="$FLAGS --strict"
+        fi
+        node "${{ github.action_path }}/bin/testlint-ai.mjs" "${{ inputs.path }}" $FLAGS

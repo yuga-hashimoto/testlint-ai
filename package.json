@@ -1,0 +1,26 @@
+{
+  "name": "testlint-ai",
+  "version": "0.1.0",
+  "description": "Catch AI-generated test theater in CI & pre-commit: empty assertions, tautologies, over-mocking, swallowed errors, and flaky sleeps across JS/TS, Python, and Go.",
+  "type": "module",
+  "bin": {
+    "testlint-ai": "./bin/testlint-ai.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "keywords": [
+    "testing",
+    "qa",
+    "linter",
+    "ai-code-review",
+    "pre-commit",
+    "github-action",
+    "ci"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yuga-hashimoto/testlint-ai.git"
+  }
+}
