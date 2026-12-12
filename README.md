@@ -18,9 +18,13 @@ npx github:yuga-hashimoto/testlint-ai .
 # Fail on warnings too (recommended for CI)
 npx github:yuga-hashimoto/testlint-ai . --strict
 
-# GitHub Actions annotations or JSON output
+# GitHub Actions annotations, SARIF (Code Scanning), or JSON output
 npx github:yuga-hashimoto/testlint-ai . --format github
+npx github:yuga-hashimoto/testlint-ai . --format sarif > testlint.sarif
 npx github:yuga-hashimoto/testlint-ai . --format json
+
+# Disable specific rules
+npx github:yuga-hashimoto/testlint-ai . --strict --disable snapshot-only,over-mocking
 ```
 
 ## Use as a GitHub Action
@@ -31,6 +35,18 @@ npx github:yuga-hashimoto/testlint-ai . --format json
   with:
     path: "."
     strict: "true"
+    format: "github" # or "sarif" / "json" / "text"
+```
+
+### Upload SARIF to GitHub Code Scanning
+
+```yaml
+- name: Run testlint-ai (SARIF)
+  run: npx github:yuga-hashimoto/testlint-ai . --format sarif > testlint.sarif || true
+- name: Upload SARIF
+  uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: testlint.sarif
 ```
 
 ## Rules Detected
@@ -40,10 +56,20 @@ npx github:yuga-hashimoto/testlint-ai . --format json
 | `empty-test` | `error` | Test file defines test blocks with zero assertions |
 | `tautological-assertion` | `error` | `expect(true).toBe(true)`, `assert True`, `assert 1 == 1` |
 | `swallowed-error` | `error` | Empty `catch {}` or `except: pass` hiding failures |
+| `focused-test` | `error` | `.only()`, `fit()`, `fdescribe()` skipping the rest of CI |
 | `weak-existence-only` | `warn` | Only `toBeDefined()` / `is not None` without behavioral checks |
+| `snapshot-only` | `warn` | All assertions are `toMatchSnapshot()` without value checks |
 | `over-mocking` | `warn` | Excessive mocks/spies relative to actual assertions |
-| `hardcoded-sleep` | `warn` | `page.waitForTimeout`, `time.sleep`, raw `setTimeout` promises |
+| `hardcoded-sleep` | `warn` | `page.waitForTimeout`, `time.sleep`, Go `time.Sleep`, raw `setTimeout` promises |
 | `skipped-test` | `warn` | `.skip()`, `xit()`, `@pytest.mark.skip`, `t.Skip()` left behind |
+| `bare-pytest-raises` | `warn` | `pytest.raises(Exception)` / `BaseException` without specific type or `match=` |
+| `go-ignored-error` | `warn` | Go `*_test.go` discarding return/error with `_` instead of asserting it |
+
+## Related QA & AI-Agent OSS
+
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 12 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [testslim](https://github.com/yuga-hashimoto/testslim) — Compress verbose Go, Jest, Vitest, Pytest, Cargo, Playwright, Gradle & JUnit test logs by 80–95%
+- [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 
 ## License
 

@@ -9,14 +9,25 @@ inputs:
     description: "Fail on warnings as well as errors"
     required: false
     default: "false"
+  format:
+    description: "Output format: github | text | json | sarif"
+    required: false
+    default: "github"
+  disable:
+    description: "Comma-separated rule IDs to disable"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
     - name: Run testlint-ai
       shell: bash
       run: |
-        FLAGS="--format github"
+        FLAGS="--format ${{ inputs.format }}"
         if [ "${{ inputs.strict }}" = "true" ]; then
           FLAGS="$FLAGS --strict"
+        fi
+        if [ -n "${{ inputs.disable }}" ]; then
+          FLAGS="$FLAGS --disable ${{ inputs.disable }}"
         fi
         node "${{ github.action_path }}/bin/testlint-ai.mjs" "${{ inputs.path }}" $FLAGS
