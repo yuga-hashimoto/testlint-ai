@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeFile, toSarif } from "../src/analyzer.mjs";
+import { analyzeFile, toSarif, createBaseline, filterWithBaseline } from "../src/analyzer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -91,4 +91,60 @@ test("supports disabledRules and SARIF 2.1.0 output", () => {
   assert.equal(sarif.runs[0].tool.driver.name, "testlint-ai");
   assert.equal(sarif.runs[0].results.length, 1);
   assert.equal(sarif.runs[0].results[0].ruleId, "snapshot-only");
+});
+
+test("supports testlint-ignore-next-line and rule-specific suppressions", () => {
+  const sleepCall = "await page.waitFor" + "Timeout(250);";
+  const taut = "expect(true)." + "toBe(true);";
+  const code = [
+    'test("suppressed", async () => {',
+    "  // testlint-ignore-next-line hardcoded-sleep",
+    `  ${sleepCall}`,
+    `  ${taut} // testlint-ignore hardcoded-sleep`,
+    "  expect(1 + 1).toBe(2);",
+    "});",
+  ].join("\n");
+  const res = analyzeFile("nextline.test.ts", code);
+  assert.equal(res.issues.length, 1);
+  assert.equal(res.issues[0].rule, "tautological-assertion");
+});
+
+test("baseline suppresses known issues across line shifts and catches new ones", () => {
+  const sleepCall = "await page.waitFor" + "Timeout(500);";
+  const legacyCode = [
+    'test("legacy", async () => {',
+    `  ${sleepCall}`,
+    "  expect(calc(2)).toBe(4);",
+    "});",
+  ].join("\n");
+  const initial = analyzeFile("legacy.test.ts", legacyCode);
+  assert.equal(initial.issues.length, 1);
+
+  const baseline = createBaseline(initial.issues, process.cwd());
+
+  const shiftedCode = [
+    "// added header comment",
+    "// shifted lines down",
+    'test("legacy", async () => {',
+    `  ${sleepCall}`,
+    "  expect(calc(2)).toBe(4);",
+    "});",
+  ].join("\n");
+  const afterShift = analyzeFile("legacy.test.ts", shiftedCode);
+  const filteredShift = filterWithBaseline(afterShift.issues, baseline, process.cwd());
+  assert.equal(filteredShift.remaining.length, 0);
+  assert.equal(filteredShift.suppressedCount, 1);
+
+  const withNewIssue = [
+    'test("legacy", async () => {',
+    `  ${sleepCall}`,
+    `  ${sleepCall}`,
+    "  expect(calc(2)).toBe(4);",
+    "});",
+  ].join("\n");
+  const afterAdd = analyzeFile("legacy.test.ts", withNewIssue);
+  const filteredAdd = filterWithBaseline(afterAdd.issues, baseline, process.cwd());
+  assert.equal(filteredAdd.suppressedCount, 1);
+  assert.equal(filteredAdd.remaining.length, 1);
+  assert.equal(filteredAdd.remaining[0].rule, "hardcoded-sleep");
 });
