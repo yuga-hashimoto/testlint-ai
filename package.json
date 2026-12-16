@@ -1,6 +1,6 @@
 {
   "name": "testlint-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Catch AI-generated test theater in CI & pre-commit: empty assertions, tautologies, over-mocking, swallowed errors, and flaky sleeps across JS/TS, Python, and Go.",
   "type": "module",
   "bin": {

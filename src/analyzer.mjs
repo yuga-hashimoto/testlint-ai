@@ -36,6 +36,24 @@ export const RULES = {
   "go-ignored-error": { severity: "warn", description: "Go test discards an error return with _ instead of asserting it" },
 };
 
+function parseIgnoredRules(line, directive) {
+  const re = directive === "next"
+    ? /testlint-ignore-next-line(?:\s+([a-z0-9,-]+))?/
+    : /testlint-ignore(?!-next-line)(?:\s+([a-z0-9,-]+))?/;
+  const match = line.match(re);
+  if (!match) return null;
+  if (!match[1]) return new Set(["*"]);
+  const parsed = match[1]
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => Object.prototype.hasOwnProperty.call(RULES, s));
+  return parsed.length > 0 ? new Set(parsed) : new Set(["*"]);
+}
+
+function isRuleSuppressed(suppressedSet, rule) {
+  return suppressedSet != null && (suppressedSet.has("*") || suppressedSet.has(rule));
+}
+
 export function analyzeFile(filePath, content, options = {}) {
   const disabled = new Set(options.disabledRules || []);
   const issues = [];
@@ -43,15 +61,16 @@ export function analyzeFile(filePath, content, options = {}) {
   const isGo = /_test\.go$/i.test(filePath);
   const isPy = /\.py$/i.test(filePath);
 
-  const add = (rule, severity, line, message) => {
-    if (disabled.has(rule)) return;
-    issues.push({ file: filePath, rule, severity, line, message });
+  const add = (rule, severity, line, message, snippet = "", suppressedSet = null) => {
+    if (disabled.has(rule) || isRuleSuppressed(suppressedSet, rule)) return;
+    issues.push({ file: filePath, rule, severity, line, message, snippet });
   };
 
   let assertionCount = 0;
   let weakOnlyCount = 0;
   let snapshotOnlyCount = 0;
   let mockCount = 0;
+  let nextLineIgnored = null;
 
   const assertRe = /\b(expect\s*\(|assert\b|t\.(Error|Errorf|Fatal|Fatalf|Fail|FailNow)|require\.|assert\.)/;
   const weakRe = /\.(toBeDefined|toBeTruthy|not\.toBeNull|not\.toBeUndefined)\(\)|assert\s+\w+\s+is\s+not\s+None/;
@@ -67,32 +86,43 @@ export function analyzeFile(filePath, content, options = {}) {
 
   lines.forEach((line, idx) => {
     const ln = idx + 1;
+    const trimmed = line.trim();
+    const pendingNext = nextLineIgnored;
+    nextLineIgnored = parseIgnoredRules(line, "next");
+
     if (assertRe.test(line)) assertionCount++;
-    if (/testlint-ignore/.test(line)) return;
+
+    const inlineIgnored = parseIgnoredRules(line, "inline");
+    let suppressed = null;
+    if (pendingNext || inlineIgnored) {
+      suppressed = new Set([...(pendingNext || []), ...(inlineIgnored || [])]);
+    }
+    if (suppressed && suppressed.has("*")) return;
+
     if (weakRe.test(line)) weakOnlyCount++;
     if (snapshotRe.test(line)) snapshotOnlyCount++;
     if (mockRe.test(line)) mockCount++;
 
     if (tautologyRe.test(line)) {
-      add("tautological-assertion", "error", ln, "Tautological assertion always passes regardless of implementation");
+      add("tautological-assertion", "error", ln, "Tautological assertion always passes regardless of implementation", trimmed, suppressed);
     }
     if (focusedRe.test(line)) {
-      add("focused-test", "error", ln, "Focused test (.only/fit/fdescribe) skips other tests in CI");
+      add("focused-test", "error", ln, "Focused test (.only/fit/fdescribe) skips other tests in CI", trimmed, suppressed);
     }
     if (skipRe.test(line)) {
-      add("skipped-test", "warn", ln, "Skipped test left in suite");
+      add("skipped-test", "warn", ln, "Skipped test left in suite", trimmed, suppressed);
     }
     if (sleepRe.test(line)) {
-      add("hardcoded-sleep", "warn", ln, "Hardcoded sleep/waitForTimeout introduces CI flakiness");
+      add("hardcoded-sleep", "warn", ln, "Hardcoded sleep/waitForTimeout introduces CI flakiness", trimmed, suppressed);
     }
     if (swallowedCatchRe.test(line)) {
-      add("swallowed-error", "error", ln, "Empty catch/except block swallows failures inside test");
+      add("swallowed-error", "error", ln, "Empty catch/except block swallows failures inside test", trimmed, suppressed);
     }
     if (isPy && barePytestRaisesRe.test(line)) {
-      add("bare-pytest-raises", "warn", ln, "Broad pytest.raises(Exception) without specific exception type or match=");
+      add("bare-pytest-raises", "warn", ln, "Broad pytest.raises(Exception) without specific exception type or match=", trimmed, suppressed);
     }
     if (isGo && goIgnoredErrRe.test(line) && !/^\s*\/\//.test(line)) {
-      add("go-ignored-error", "warn", ln, "Go test ignores return value/error with `_`; assert error explicitly");
+      add("go-ignored-error", "warn", ln, "Go test ignores return value/error with `_`; assert error explicitly", trimmed, suppressed);
     }
   });
 
@@ -115,6 +145,46 @@ export function analyzeFile(filePath, content, options = {}) {
     mocks: mockCount,
     issues,
   };
+}
+
+export function normalizePath(filePath, cwd = process.cwd()) {
+  const rel = path.isAbsolute(filePath) ? path.relative(cwd, filePath) : filePath;
+  return rel.split(path.sep).join("/");
+}
+
+export function issueFingerprint(issue, cwd = process.cwd()) {
+  return `${normalizePath(issue.file, cwd)}::${issue.rule}::${issue.snippet || ""}`;
+}
+
+export function createBaseline(issues, cwd = process.cwd()) {
+  const rawCounts = new Map();
+  for (const issue of issues) {
+    const key = issueFingerprint(issue, cwd);
+    rawCounts.set(key, (rawCounts.get(key) || 0) + 1);
+  }
+  const counts = {};
+  for (const key of [...rawCounts.keys()].sort()) {
+    counts[key] = rawCounts.get(key);
+  }
+  return { version: 1, counts };
+}
+
+export function filterWithBaseline(issues, baseline, cwd = process.cwd()) {
+  const budget = new Map(Object.entries((baseline && baseline.counts) || {}));
+  const remaining = [];
+  let suppressedCount = 0;
+
+  for (const issue of issues) {
+    const key = issueFingerprint(issue, cwd);
+    const left = budget.get(key) || 0;
+    if (left > 0) {
+      budget.set(key, left - 1);
+      suppressedCount++;
+    } else {
+      remaining.push(issue);
+    }
+  }
+  return { remaining, suppressedCount };
 }
 
 export function toSarif(issues, cwd = process.cwd()) {

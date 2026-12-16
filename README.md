@@ -25,17 +25,31 @@ npx github:yuga-hashimoto/testlint-ai . --format json
 
 # Disable specific rules
 npx github:yuga-hashimoto/testlint-ai . --strict --disable snapshot-only,over-mocking
+
+# Adopt incrementally in an existing repo (suppress legacy issues, fail only on new ones)
+npx github:yuga-hashimoto/testlint-ai . --update-baseline .testlint-baseline.json
+npx github:yuga-hashimoto/testlint-ai . --strict --baseline .testlint-baseline.json
+```
+
+## Inline Suppressions
+
+```ts
+// testlint-ignore-next-line hardcoded-sleep
+await page.waitForTimeout(500);
+
+expect(true).toBe(true); // testlint-ignore tautological-assertion
 ```
 
 ## Use as a GitHub Action
 
 ```yaml
 - name: Lint AI-generated tests
-  uses: yuga-hashimoto/testlint-ai@v0.1.0
+  uses: yuga-hashimoto/testlint-ai@v0.2.0
   with:
     path: "."
     strict: "true"
     format: "github" # or "sarif" / "json" / "text"
+    baseline: ".testlint-baseline.json" # optional: fail only on new issues
 ```
 
 ### Upload SARIF to GitHub Code Scanning
@@ -67,7 +81,7 @@ npx github:yuga-hashimoto/testlint-ai . --strict --disable snapshot-only,over-mo
 
 ## Related QA & AI-Agent OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 12 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 14 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
 - [testslim](https://github.com/yuga-hashimoto/testslim) — Compress verbose Go, Jest, Vitest, Pytest, Cargo, Playwright, Gradle & JUnit test logs by 80–95%
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 

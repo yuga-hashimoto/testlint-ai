@@ -17,6 +17,10 @@ inputs:
     description: "Comma-separated rule IDs to disable"
     required: false
     default: ""
+  baseline:
+    description: "Optional path to a baseline JSON file generated via --update-baseline"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -29,5 +33,8 @@ runs:
         fi
         if [ -n "${{ inputs.disable }}" ]; then
           FLAGS="$FLAGS --disable ${{ inputs.disable }}"
+        fi
+        if [ -n "${{ inputs.baseline }}" ]; then
+          FLAGS="$FLAGS --baseline ${{ inputs.baseline }}"
         fi
         node "${{ github.action_path }}/bin/testlint-ai.mjs" "${{ inputs.path }}" $FLAGS
