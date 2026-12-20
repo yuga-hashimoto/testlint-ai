@@ -1,8 +1,27 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 
 const TEST_FILE_RE = /(\.(test|spec)\.(js|jsx|ts|tsx|mjs|cjs)|_test\.go|(^|\/)test_.*\.py|_test\.py)$/i;
 const IGNORE_DIRS = new Set(["node_modules", ".git", "dist", "build", "coverage", ".venv", "venv", "vendor"]);
+
+export function isTestFile(filePath) {
+  return TEST_FILE_RE.test(filePath.split(path.sep).join("/"));
+}
+
+export function collectDiffTestFiles(baseRef, cwd = process.cwd(), { staged = false } = {}) {
+  const gitArgs = staged
+    ? ["diff", "--cached", "--name-only", "--diff-filter=ACMR"]
+    : ["diff", "--name-only", "--diff-filter=ACMR", baseRef];
+  const out = execFileSync("git", gitArgs, { cwd, encoding: "utf8" });
+  return out
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((rel) => rel && isTestFile(rel))
+    .map((rel) => path.resolve(cwd, rel))
+    .filter((full) => fs.existsSync(full))
+    .sort();
+}
 
 export function collectTestFiles(targetPath) {
   const results = [];
@@ -34,6 +53,8 @@ export const RULES = {
   "skipped-test": { severity: "warn", description: "Skipped test left in suite" },
   "bare-pytest-raises": { severity: "warn", description: "pytest.raises(Exception/BaseException) is too broad without specific error or match" },
   "go-ignored-error": { severity: "warn", description: "Go test discards an error return with _ instead of asserting it" },
+  "python-assert-tuple": { severity: "error", description: "Python assert(expr, msg) evaluates a non-empty tuple and always passes" },
+  "self-comparison": { severity: "error", description: "Assertion compares a variable/expression to itself and always passes" },
 };
 
 function parseIgnoredRules(line, directive) {
@@ -83,6 +104,8 @@ export function analyzeFile(filePath, content, options = {}) {
   const swallowedCatchRe = /catch\s*(\([^)]*\))?\s*\{\s*\}|except(\s+[\w.]+)?\s*:\s*pass\b/;
   const barePytestRaisesRe = /\bpytest\.raises\s*\(\s*(Exception|BaseException)\s*\)/;
   const goIgnoredErrRe = /(?:^|[;\s])(?:[A-Za-z0-9_]+\s*,\s*)?_\s*:?=\s*[\w.]+\s*\(/;
+  const pyAssertTupleRe = /^\s*assert\s*\([^)]*,\s*[^)]+\)\s*(?:#.*)?$/;
+  const selfCmpRe = /(?:expect\s*\(\s*([A-Za-z_$][\w$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|\b(?:assert|require)\.Equal\s*\(\s*t\s*,\s*([A-Za-z_][\w.]*)\s*,\s*\2\s*\)|^\s*assert\s+([A-Za-z_][\w.]*)\s*==\s*\3\b)/;
 
   lines.forEach((line, idx) => {
     const ln = idx + 1;
@@ -105,6 +128,8 @@ export function analyzeFile(filePath, content, options = {}) {
 
     if (tautologyRe.test(line)) {
       add("tautological-assertion", "error", ln, "Tautological assertion always passes regardless of implementation", trimmed, suppressed);
+    } else if (selfCmpRe.test(line)) {
+      add("self-comparison", "error", ln, "Assertion compares a variable to itself and always passes", trimmed, suppressed);
     }
     if (focusedRe.test(line)) {
       add("focused-test", "error", ln, "Focused test (.only/fit/fdescribe) skips other tests in CI", trimmed, suppressed);
@@ -120,6 +145,9 @@ export function analyzeFile(filePath, content, options = {}) {
     }
     if (isPy && barePytestRaisesRe.test(line)) {
       add("bare-pytest-raises", "warn", ln, "Broad pytest.raises(Exception) without specific exception type or match=", trimmed, suppressed);
+    }
+    if (isPy && pyAssertTupleRe.test(line)) {
+      add("python-assert-tuple", "error", ln, "Python assert(expr, msg) evaluates a non-empty tuple and always passes; drop parentheses", trimmed, suppressed);
     }
     if (isGo && goIgnoredErrRe.test(line) && !/^\s*\/\//.test(line)) {
       add("go-ignored-error", "warn", ln, "Go test ignores return value/error with `_`; assert error explicitly", trimmed, suppressed);

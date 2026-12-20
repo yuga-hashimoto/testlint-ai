@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   collectTestFiles,
+  collectDiffTestFiles,
   analyzeFile,
   toSarif,
   createBaseline,
@@ -16,6 +17,8 @@ let strict = false;
 let disabledRules = [];
 let baselinePath = "";
 let updateBaselinePath = "";
+let diffBase = "";
+let stagedOnly = false;
 const targets = [];
 
 for (let i = 0; i < args.length; i++) {
@@ -27,6 +30,10 @@ for (let i = 0; i < args.length; i++) {
     baselinePath = args[++i];
   } else if (args[i] === "--update-baseline" && args[i + 1]) {
     updateBaselinePath = args[++i];
+  } else if (args[i] === "--diff" && args[i + 1]) {
+    diffBase = args[++i];
+  } else if (args[i] === "--staged") {
+    stagedOnly = true;
   } else if (args[i] === "--version" || args[i] === "-v") {
     console.log(`testlint-ai ${pkg.version}`);
     process.exit(0);
@@ -40,6 +47,8 @@ Options:
   --format <text|json|github|sarif>  Output format (default: text)
   --strict                           Fail on warnings as well as errors
   --disable <rule1,rule2>            Disable specific rule IDs
+  --diff <base-ref>                  Scan only test files changed relative to a git ref (e.g. origin/main)
+  --staged                           Scan only git-staged test files (ideal for pre-commit hooks)
   --baseline <file>                  Suppress known issues recorded in a baseline JSON file
   --update-baseline <file>           Write current issues to a baseline JSON file and exit 0
   -v, --version                      Print version
@@ -51,8 +60,18 @@ Options:
   }
 }
 
-const scanTargets = targets.length > 0 ? targets : ["."];
-const files = scanTargets.flatMap((t) => collectTestFiles(path.resolve(t)));
+let files;
+if (stagedOnly || diffBase) {
+  try {
+    files = collectDiffTestFiles(diffBase || "HEAD", process.cwd(), { staged: stagedOnly });
+  } catch (err) {
+    console.error(`testlint-ai: git diff failed: ${err.message}`);
+    process.exit(2);
+  }
+} else {
+  const scanTargets = targets.length > 0 ? targets : ["."];
+  files = scanTargets.flatMap((t) => collectTestFiles(path.resolve(t)));
+}
 const reports = files.map((f) => analyzeFile(f, fs.readFileSync(f, "utf8"), { disabledRules }));
 let allIssues = reports.flatMap((r) => r.issues);
 
