@@ -148,3 +148,35 @@ test("baseline suppresses known issues across line shifts and catches new ones",
   assert.equal(filteredAdd.remaining.length, 1);
   assert.equal(filteredAdd.remaining[0].rule, "hardcoded-sleep");
 });
+
+test("catches python-assert-tuple and self-comparison across JS/TS, Python, and Go", () => {
+  const pyCode = [
+    "def test_tuple_bug():",
+    '    assert (total == 100, "should equal 100")',
+    "    assert result == result",
+  ].join("\n");
+  const pyRes = analyzeFile("test_billing.py", pyCode);
+  const pyRules = new Set(pyRes.issues.map((i) => i.rule));
+  assert.ok(pyRules.has("python-assert-tuple"));
+  assert.ok(pyRules.has("self-comparison"));
+
+  const jsSelf = "  expect(user.id)" + ".toBe(user.id);";
+  const jsCode = [
+    'test("self compare", () => {',
+    jsSelf,
+    "});",
+  ].join("\n");
+  const jsRes = analyzeFile("user.test.ts", jsCode);
+  assert.equal(jsRes.issues.length, 1);
+  assert.equal(jsRes.issues[0].rule, "self-comparison");
+
+  const goSelf = "    assert." + "Equal(t, got, got)";
+  const goCode = [
+    "func TestSelf(t *testing.T) {",
+    goSelf,
+    "}",
+  ].join("\n");
+  const goRes = analyzeFile("calc_test.go", goCode);
+  assert.equal(goRes.issues.length, 1);
+  assert.equal(goRes.issues[0].rule, "self-comparison");
+});

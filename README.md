@@ -29,6 +29,10 @@ npx github:yuga-hashimoto/testlint-ai . --strict --disable snapshot-only,over-mo
 # Adopt incrementally in an existing repo (suppress legacy issues, fail only on new ones)
 npx github:yuga-hashimoto/testlint-ai . --update-baseline .testlint-baseline.json
 npx github:yuga-hashimoto/testlint-ai . --strict --baseline .testlint-baseline.json
+
+# Fast PR / pre-commit mode: scan only changed or staged test files
+npx github:yuga-hashimoto/testlint-ai --diff origin/main --strict
+npx github:yuga-hashimoto/testlint-ai --staged --strict
 ```
 
 ## Inline Suppressions
@@ -44,12 +48,13 @@ expect(true).toBe(true); // testlint-ignore tautological-assertion
 
 ```yaml
 - name: Lint AI-generated tests
-  uses: yuga-hashimoto/testlint-ai@v0.2.0
+  uses: yuga-hashimoto/testlint-ai@v0.3.0
   with:
     path: "."
     strict: "true"
     format: "github" # or "sarif" / "json" / "text"
     baseline: ".testlint-baseline.json" # optional: fail only on new issues
+    diff-base: "origin/main"            # optional: scan only PR-changed test files
 ```
 
 ### Upload SARIF to GitHub Code Scanning
@@ -78,10 +83,12 @@ expect(true).toBe(true); // testlint-ignore tautological-assertion
 | `skipped-test` | `warn` | `.skip()`, `xit()`, `@pytest.mark.skip`, `t.Skip()` left behind |
 | `bare-pytest-raises` | `warn` | `pytest.raises(Exception)` / `BaseException` without specific type or `match=` |
 | `go-ignored-error` | `warn` | Go `*_test.go` discarding return/error with `_` instead of asserting it |
+| `python-assert-tuple` | `error` | Python `assert(expr, msg)` evaluates a non-empty tuple and always passes |
+| `self-comparison` | `error` | Assertion compares a variable/expression to itself (`expect(x).toBe(x)`, `assert x == x`) |
 
 ## Related QA & AI-Agent OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 14 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 15 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
 - [testslim](https://github.com/yuga-hashimoto/testslim) — Compress verbose Go, Jest, Vitest, Pytest, Cargo, Playwright, Gradle & JUnit test logs by 80–95%
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 

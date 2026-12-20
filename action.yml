@@ -21,6 +21,10 @@ inputs:
     description: "Optional path to a baseline JSON file generated via --update-baseline"
     required: false
     default: ""
+  diff-base:
+    description: "Optional git base ref (e.g. origin/main) to scan only changed test files"
+    required: false
+    default: ""
 runs:
   using: "composite"
   steps:
@@ -36,5 +40,8 @@ runs:
         fi
         if [ -n "${{ inputs.baseline }}" ]; then
           FLAGS="$FLAGS --baseline ${{ inputs.baseline }}"
+        fi
+        if [ -n "${{ inputs.diff-base }}" ]; then
+          FLAGS="$FLAGS --diff ${{ inputs.diff-base }}"
         fi
         node "${{ github.action_path }}/bin/testlint-ai.mjs" "${{ inputs.path }}" $FLAGS
