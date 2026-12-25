@@ -48,7 +48,7 @@ expect(true).toBe(true); // testlint-ignore tautological-assertion
 
 ```yaml
 - name: Lint AI-generated tests
-  uses: yuga-hashimoto/testlint-ai@v0.3.0
+  uses: yuga-hashimoto/testlint-ai@v0.4.0
   with:
     path: "."
     strict: "true"
@@ -85,10 +85,24 @@ expect(true).toBe(true); // testlint-ignore tautological-assertion
 | `go-ignored-error` | `warn` | Go `*_test.go` discarding return/error with `_` instead of asserting it |
 | `python-assert-tuple` | `error` | Python `assert(expr, msg)` evaluates a non-empty tuple and always passes |
 | `self-comparison` | `error` | Assertion compares a variable/expression to itself (`expect(x).toBe(x)`, `assert x == x`) |
+| `playwright-locator-truthiness` | `error` | Playwright `Locator` objects are always truthy/defined; use `await expect(locator).toBeVisible()` instead |
+
+## Project Config (`.testlintrc.json`)
+
+Drop a `.testlintrc.json` in your repository root (auto-loaded, or pass `--config <file>`):
+
+```json
+{
+  "strict": true,
+  "disable": ["snapshot-only"],
+  "baseline": ".testlint-baseline.json",
+  "ignore": ["tests/fixtures/", "e2e/legacy/"]
+}
+```
 
 ## Related QA & AI-Agent OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 15 QA & test-engineering Agent Skills for Claude Code, Codex, Cursor, and Gemini CLI
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — 16 QA & test-engineering Agent Skills (with Claude Code Plugin Marketplace support)
 - [testslim](https://github.com/yuga-hashimoto/testslim) — Compress verbose Go, Jest, Vitest, Pytest, Cargo, Playwright, Gradle & JUnit test logs by 80–95%
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Token-efficient Go CLI for Android ADB & iOS Simulator automation
 

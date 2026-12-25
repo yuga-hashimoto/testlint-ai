@@ -8,22 +8,25 @@ import {
   toSarif,
   createBaseline,
   filterWithBaseline,
+  loadConfig,
+  applyIgnorePatterns,
 } from "../src/analyzer.mjs";
 
 const pkg = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const args = process.argv.slice(2);
 let format = "text";
-let strict = false;
+let strictFlag = false;
 let disabledRules = [];
 let baselinePath = "";
 let updateBaselinePath = "";
 let diffBase = "";
 let stagedOnly = false;
+let configPath = "";
 const targets = [];
 
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--format" && args[i + 1]) format = args[++i];
-  else if (args[i] === "--strict") strict = true;
+  else if (args[i] === "--strict") strictFlag = true;
   else if (args[i] === "--disable" && args[i + 1]) {
     disabledRules = disabledRules.concat(args[++i].split(",").map((s) => s.trim()).filter(Boolean));
   } else if (args[i] === "--baseline" && args[i + 1]) {
@@ -34,6 +37,8 @@ for (let i = 0; i < args.length; i++) {
     diffBase = args[++i];
   } else if (args[i] === "--staged") {
     stagedOnly = true;
+  } else if (args[i] === "--config" && args[i + 1]) {
+    configPath = args[++i];
   } else if (args[i] === "--version" || args[i] === "-v") {
     console.log(`testlint-ai ${pkg.version}`);
     process.exit(0);
@@ -47,6 +52,7 @@ Options:
   --format <text|json|github|sarif>  Output format (default: text)
   --strict                           Fail on warnings as well as errors
   --disable <rule1,rule2>            Disable specific rule IDs
+  --config <file>                    Path to .testlintrc.json (auto-loaded from cwd if present)
   --diff <base-ref>                  Scan only test files changed relative to a git ref (e.g. origin/main)
   --staged                           Scan only git-staged test files (ideal for pre-commit hooks)
   --baseline <file>                  Suppress known issues recorded in a baseline JSON file
@@ -60,6 +66,18 @@ Options:
   }
 }
 
+let cfg = {};
+try {
+  cfg = loadConfig(process.cwd(), configPath);
+} catch (err) {
+  console.error(`testlint-ai: failed to load config: ${err.message}`);
+  process.exit(2);
+}
+
+const strict = strictFlag || Boolean(cfg.strict);
+disabledRules = [...new Set([...(cfg.disable || []), ...disabledRules])];
+if (!baselinePath && cfg.baseline) baselinePath = cfg.baseline;
+
 let files;
 if (stagedOnly || diffBase) {
   try {
@@ -72,6 +90,7 @@ if (stagedOnly || diffBase) {
   const scanTargets = targets.length > 0 ? targets : ["."];
   files = scanTargets.flatMap((t) => collectTestFiles(path.resolve(t)));
 }
+files = applyIgnorePatterns(files, cfg.ignore || [], process.cwd());
 const reports = files.map((f) => analyzeFile(f, fs.readFileSync(f, "utf8"), { disabledRules }));
 let allIssues = reports.flatMap((r) => r.issues);
 

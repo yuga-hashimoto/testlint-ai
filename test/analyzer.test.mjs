@@ -1,9 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { analyzeFile, toSarif, createBaseline, filterWithBaseline } from "../src/analyzer.mjs";
+import {
+  analyzeFile,
+  toSarif,
+  createBaseline,
+  filterWithBaseline,
+  loadConfig,
+  applyIgnorePatterns,
+} from "../src/analyzer.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -179,4 +187,45 @@ test("catches python-assert-tuple and self-comparison across JS/TS, Python, and 
   const goRes = analyzeFile("calc_test.go", goCode);
   assert.equal(goRes.issues.length, 1);
   assert.equal(goRes.issues[0].rule, "self-comparison");
+});
+
+test("catches playwright-locator-truthiness false-green assertions", () => {
+  const badLocator = '  expect(page.locator("#submit"))' + ".toBeTruthy();";
+  const badRole = '  expect(page.getByRole("button"))' + ".toBeDefined();";
+  const goodLine = '  await expect(page.getByRole("button")).toBeVisible();';
+  const code = [
+    'test("checkout button", async ({ page }) => {',
+    badLocator,
+    badRole,
+    goodLine,
+    "});",
+  ].join("\n");
+  const res = analyzeFile("checkout.spec.ts", code);
+  const rules = res.issues.map((i) => i.rule);
+  assert.deepEqual(rules, ["playwright-locator-truthiness", "playwright-locator-truthiness"]);
+});
+
+test("loads .testlintrc.json and applies ignore patterns", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "testlint-cfg-"));
+  try {
+    fs.writeFileSync(
+      path.join(dir, ".testlintrc.json"),
+      JSON.stringify({ strict: true, disable: ["snapshot-only"], baseline: ".base.json", ignore: ["fixtures/"] }),
+      "utf8",
+    );
+    const cfg = loadConfig(dir);
+    assert.equal(cfg.strict, true);
+    assert.deepEqual(cfg.disable, ["snapshot-only"]);
+    assert.equal(cfg.baseline, ".base.json");
+
+    const filtered = applyIgnorePatterns(
+      [path.join(dir, "tests/unit.test.ts"), path.join(dir, "tests/fixtures/bad.test.ts")],
+      cfg.ignore,
+      dir,
+    );
+    assert.equal(filtered.length, 1);
+    assert.ok(filtered[0].endsWith("unit.test.ts"));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -20,11 +20,11 @@ npx github:yuga-hashimoto/testlint-ai --diff origin/main --strict
 npx github:yuga-hashimoto/testlint-ai --staged --strict
 ```
 
-インライン除外は `// testlint-ignore [rule]` および `// testlint-ignore-next-line [rule]` に対応しています。
+インライン除外は `// testlint-ignore [rule]` および `// testlint-ignore-next-line [rule]` に対応しています。リポジトリルートに `.testlintrc.json` を置くと `strict`・`disable`・`baseline`・`ignore` を自動読み込みします。
 
 ## 関連OSS
 
-- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — QA・テスト設計向け Agent Skills 15種
+- [qa-skills](https://github.com/yuga-hashimoto/qa-skills) — QA・テスト設計向け Agent Skills 16種（Claude Code Plugin Marketplace 対応）
 - [testslim](https://github.com/yuga-hashimoto/testslim) — 冗長なテストログを80〜95%圧縮する単一GoバイナリCLI
 - [mobcli](https://github.com/yuga-hashimoto/mobcli) — Android ADB / iOS Simulator 向けトークン節約CLI
 

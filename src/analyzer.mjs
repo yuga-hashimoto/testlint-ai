@@ -55,6 +55,7 @@ export const RULES = {
   "go-ignored-error": { severity: "warn", description: "Go test discards an error return with _ instead of asserting it" },
   "python-assert-tuple": { severity: "error", description: "Python assert(expr, msg) evaluates a non-empty tuple and always passes" },
   "self-comparison": { severity: "error", description: "Assertion compares a variable/expression to itself and always passes" },
+  "playwright-locator-truthiness": { severity: "error", description: "Playwright Locator objects are always truthy/defined; use await expect(locator).toBeVisible() instead" },
 };
 
 function parseIgnoredRules(line, directive) {
@@ -106,6 +107,7 @@ export function analyzeFile(filePath, content, options = {}) {
   const goIgnoredErrRe = /(?:^|[;\s])(?:[A-Za-z0-9_]+\s*,\s*)?_\s*:?=\s*[\w.]+\s*\(/;
   const pyAssertTupleRe = /^\s*assert\s*\([^)]*,\s*[^)]+\)\s*(?:#.*)?$/;
   const selfCmpRe = /(?:expect\s*\(\s*([A-Za-z_$][\w$.]*)\s*\)\s*\.\s*(?:toBe|toEqual|toStrictEqual)\s*\(\s*\1\s*\)|\b(?:assert|require)\.Equal\s*\(\s*t\s*,\s*([A-Za-z_][\w.]*)\s*,\s*\2\s*\)|^\s*assert\s+([A-Za-z_][\w.]*)\s*==\s*\3\b)/;
+  const playwrightLocatorTruthinessRe = /expect\s*\(\s*[^)]*\.(?:locator|getByRole|getByText|getByLabel|getByPlaceholder|getByAltText|getByTitle|getByTestId)\s*\([^)]*\)\s*\)\s*\.\s*(?:toBeTruthy|toBeDefined|not\.toBeNull|not\.toBeUndefined)\s*\(/;
 
   lines.forEach((line, idx) => {
     const ln = idx + 1;
@@ -130,6 +132,9 @@ export function analyzeFile(filePath, content, options = {}) {
       add("tautological-assertion", "error", ln, "Tautological assertion always passes regardless of implementation", trimmed, suppressed);
     } else if (selfCmpRe.test(line)) {
       add("self-comparison", "error", ln, "Assertion compares a variable to itself and always passes", trimmed, suppressed);
+    }
+    if (playwrightLocatorTruthinessRe.test(line)) {
+      add("playwright-locator-truthiness", "error", ln, "Playwright Locator objects are always truthy/defined; use await expect(locator).toBeVisible() instead", trimmed, suppressed);
     }
     if (focusedRe.test(line)) {
       add("focused-test", "error", ln, "Focused test (.only/fit/fdescribe) skips other tests in CI", trimmed, suppressed);
@@ -257,4 +262,27 @@ export function toSarif(issues, cwd = process.cwd()) {
       },
     ],
   };
+}
+
+export function loadConfig(cwd = process.cwd(), explicitPath = "") {
+  const cfgPath = explicitPath ? path.resolve(cwd, explicitPath) : path.join(cwd, ".testlintrc.json");
+  if (!fs.existsSync(cfgPath)) {
+    if (explicitPath) throw new Error(`config file not found: ${explicitPath}`);
+    return {};
+  }
+  const raw = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
+  return {
+    strict: Boolean(raw.strict),
+    disable: Array.isArray(raw.disable) ? raw.disable.map(String) : [],
+    baseline: typeof raw.baseline === "string" ? raw.baseline : "",
+    ignore: Array.isArray(raw.ignore) ? raw.ignore.map(String) : [],
+  };
+}
+
+export function applyIgnorePatterns(files, ignorePatterns = [], cwd = process.cwd()) {
+  if (!ignorePatterns || ignorePatterns.length === 0) return files;
+  return files.filter((f) => {
+    const rel = normalizePath(f, cwd);
+    return !ignorePatterns.some((pat) => rel.includes(pat));
+  });
 }
